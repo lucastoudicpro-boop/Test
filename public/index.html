@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gestion de Stock</title>
+  <meta name="description" content="Application de gestion de stock : produits, mouvements, alertes, fournisseurs.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📦</text></svg>">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-icon">📦</span>
+        <span class="brand-name">Gestion de Stock</span>
+      </div>
+      <nav class="nav" aria-label="Navigation principale">
+        <a href="#/tableau-de-bord" data-route="tableau-de-bord"><span class="nav-icon">📊</span> Tableau de bord</a>
+        <a href="#/produits" data-route="produits"><span class="nav-icon">🗃️</span> Produits
+          <span class="nav-badge" id="alert-badge" hidden title="Produits en alerte ou en rupture"></span></a>
+        <a href="#/mouvements" data-route="mouvements"><span class="nav-icon">🔄</span> Mouvements</a>
+        <a href="#/categories" data-route="categories"><span class="nav-icon">🏷️</span> Catégories</a>
+        <a href="#/fournisseurs" data-route="fournisseurs"><span class="nav-icon">🚚</span> Fournisseurs</a>
+        <a href="#/donnees" data-route="donnees"><span class="nav-icon">💾</span> Import / Export</a>
+      </nav>
+      <div class="sidebar-footer">Données locales · SQLite</div>
+    </aside>
+    <main id="main" class="main" tabindex="-1"></main>
+  </div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="modal-root"></div>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

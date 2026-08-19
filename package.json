@@ -1,0 +1,16 @@
+{
+  "name": "gestion-stock",
+  "version": "1.0.0",
+  "description": "Application complète de gestion de stock — Node.js + SQLite natif, zéro dépendance",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js",
+    "seed": "node --disable-warning=ExperimentalWarning src/seed.js",
+    "test": "node --disable-warning=ExperimentalWarning --test"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "license": "MIT"
+}
