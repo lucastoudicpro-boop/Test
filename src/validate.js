@@ -7,7 +7,12 @@ export function vStr(body, field, { required = false, max = 500, def = '', label
     if (required) throw new HttpError(400, `Le champ « ${name} » est obligatoire.`);
     return def;
   }
-  if (typeof value !== 'string') value = String(value);
+  if (typeof value !== 'string') {
+    // Seuls les nombres sont coercés (SKU ou téléphone saisis en numérique) ;
+    // objets, tableaux et booléens sont des payloads mal formés.
+    if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+    else throw new HttpError(400, `Le champ « ${name} » est invalide.`);
+  }
   value = value.trim();
   if (required && value === '') {
     throw new HttpError(400, `Le champ « ${name} » est obligatoire.`);
@@ -25,7 +30,10 @@ export function vNum(body, field, { required = false, min, max, def = 0, label }
     if (required) throw new HttpError(400, `Le champ « ${name} » est obligatoire.`);
     return def;
   }
-  const num = typeof value === 'number' ? value : Number(String(value).replace(',', '.'));
+  let num;
+  if (typeof value === 'number') num = value;
+  else if (typeof value === 'string') num = Number(value.replace(',', '.'));
+  else num = NaN;
   if (!Number.isFinite(num)) {
     throw new HttpError(400, `Le champ « ${name} » doit être un nombre.`);
   }
@@ -45,7 +53,10 @@ export function vInt(body, field, { required = false, min, max, def = 0, label }
     if (required) throw new HttpError(400, `Le champ « ${name} » est obligatoire.`);
     return def;
   }
-  const num = typeof value === 'number' ? value : Number(value);
+  let num;
+  if (typeof value === 'number') num = value;
+  else if (typeof value === 'string') num = Number(value);
+  else num = NaN;
   if (!Number.isInteger(num)) {
     throw new HttpError(400, `Le champ « ${name} » doit être un nombre entier.`);
   }
@@ -62,7 +73,7 @@ export function vInt(body, field, { required = false, min, max, def = 0, label }
 export function vFk(body, field, label) {
   const value = body[field];
   if (value === undefined || value === null || value === '') return null;
-  const num = Number(value);
+  const num = typeof value === 'number' || typeof value === 'string' ? Number(value) : NaN;
   if (!Number.isInteger(num) || num <= 0) {
     throw new HttpError(400, `Le champ « ${label || field} » est invalide.`);
   }

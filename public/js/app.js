@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { loadingHtml, esc } from './ui.js';
+import { loadingHtml, esc, closeAllModals } from './ui.js';
 import { renderDashboard } from './views/dashboard.js';
 import { renderProducts } from './views/products.js';
 import { renderMovements } from './views/movements.js';
@@ -38,9 +38,15 @@ async function navigate() {
   });
 
   const id = ++navigationId;
+  closeAllModals();
   main.innerHTML = loadingHtml();
+  // La vue construit son DOM dans un conteneur détaché : une navigation lente
+  // supplantée par une plus récente ne peut pas écraser la page affichée.
+  const container = document.createElement('div');
   try {
-    await view(main, params, () => id === navigationId);
+    await view(container, params);
+    if (id !== navigationId) return;
+    main.replaceChildren(container);
   } catch (err) {
     if (id !== navigationId) return;
     console.error(err);

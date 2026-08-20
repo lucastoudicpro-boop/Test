@@ -35,7 +35,10 @@ export function readBody(req, limit = MAX_BODY) {
       size += chunk.length;
       if (size > limit) {
         reject(new HttpError(413, 'Corps de requête trop volumineux.'));
-        req.destroy();
+        // Draine le reste du flux sans le stocker : détruire la socket ici
+        // empêcherait la réponse 413 d'atteindre le client.
+        req.removeAllListeners('data');
+        req.resume();
         return;
       }
       chunks.push(chunk);
@@ -45,7 +48,15 @@ export function readBody(req, limit = MAX_BODY) {
   });
 }
 
+// Exiger le bon Content-Type force un préflight CORS (jamais approuvé ici) :
+// c'est la défense anti-CSRF pour une application servie en local.
+export function assertContentType(req, expected, message) {
+  const ct = (req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  if (!expected.includes(ct)) throw new HttpError(415, message);
+}
+
 export async function readJsonBody(req) {
+  assertContentType(req, ['application/json'], 'En-tête Content-Type application/json requis.');
   const raw = await readBody(req);
   if (raw.length === 0) return {};
   try {

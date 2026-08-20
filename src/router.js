@@ -22,12 +22,16 @@ export function createRouter() {
 
   async function handle(req, res, url) {
     const pathName = url.pathname;
+    // HEAD est servi par les gestionnaires GET (Node supprime le corps de lui-même).
+    const method = req.method === 'HEAD' ? 'GET' : req.method;
+    const allowed = new Set();
     let pathMatched = false;
     for (const route of routes) {
       const match = route.regex.exec(pathName);
       if (!match) continue;
       pathMatched = true;
-      if (route.method !== req.method) continue;
+      allowed.add(route.method);
+      if (route.method !== method) continue;
       const params = {};
       route.keys.forEach((key, i) => {
         try {
@@ -49,6 +53,8 @@ export function createRouter() {
       return true;
     }
     if (pathMatched) {
+      if (allowed.has('GET')) allowed.add('HEAD');
+      res.setHeader('Allow', [...allowed].sort().join(', '));
       sendJson(res, 405, { error: 'Méthode non autorisée.' });
       return true;
     }

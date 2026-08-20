@@ -2,7 +2,14 @@
 const BOM = '\uFEFF';
 
 function csvEscape(value, delimiter) {
-  const str = value === null || value === undefined ? '' : String(value);
+  let str = value === null || value === undefined ? '' : String(value);
+  // Anti-injection de formule (OWASP) : un texte utilisateur commençant par
+  // = + - @ ou un caractère de contrôle serait interprété comme formule par un
+  // tableur. Préfixé d'une apostrophe. Les nombres (calculés par le serveur)
+  // ne sont pas concernés.
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
   if (str.includes('"') || str.includes(delimiter) || str.includes('\n') || str.includes('\r')) {
     return `"${str.replaceAll('"', '""')}"`;
   }
@@ -33,7 +40,10 @@ function detectDelimiter(text) {
 }
 
 // Parseur CSV complet : guillemets, guillemets doublés, CRLF/LF, BOM.
-// Retourne un tableau de lignes (tableaux de chaînes). Les lignes vides sont ignorées.
+// Retourne un tableau de lignes (tableaux de chaînes). Les lignes vides sont
+// ignorées. Chaque ligne porte une propriété `line` : le numéro de ligne
+// physique du fichier où l'enregistrement commence (pour des rapports
+// d'erreur exacts malgré lignes vides et champs multi-lignes).
 export function parseCsv(text) {
   if (text.startsWith(BOM)) text = text.slice(1);
   const delimiter = detectDelimiter(text);
@@ -42,6 +52,17 @@ export function parseCsv(text) {
   let field = '';
   let inQuotes = false;
   let i = 0;
+  let lineNum = 1;
+  let rowStart = 1;
+  const pushRow = () => {
+    row.push(field);
+    field = '';
+    if (row.some((f) => f.trim() !== '')) {
+      row.line = rowStart;
+      rows.push(row);
+    }
+    row = [];
+  };
   while (i < text.length) {
     const ch = text[i];
     if (inQuotes) {
@@ -54,6 +75,7 @@ export function parseCsv(text) {
           i++;
         }
       } else {
+        if (ch === '\n') lineNum++;
         field += ch;
         i++;
       }
@@ -67,17 +89,15 @@ export function parseCsv(text) {
     } else if (ch === '\r') {
       i++;
     } else if (ch === '\n') {
-      row.push(field);
-      field = '';
-      if (row.some((f) => f.trim() !== '')) rows.push(row);
-      row = [];
+      pushRow();
+      lineNum++;
+      rowStart = lineNum;
       i++;
     } else {
       field += ch;
       i++;
     }
   }
-  row.push(field);
-  if (row.some((f) => f.trim() !== '')) rows.push(row);
+  pushRow();
   return rows;
 }

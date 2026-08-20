@@ -95,6 +95,8 @@ test/api.test.js       Tests de l'API (node:test)
 ## API REST
 
 Toutes les réponses (et messages d'erreur) sont en JSON, en français.
+Les corps de requête exigent l'en-tête `Content-Type: application/json`
+(`text/csv` pour l'import) — cela sert aussi de protection anti-CSRF.
 
 | Méthode & route | Rôle |
 |---|---|

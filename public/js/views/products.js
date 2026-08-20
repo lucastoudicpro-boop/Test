@@ -83,6 +83,13 @@ export async function renderProducts(main, params) {
       return;
     }
 
+    // Page devenue vide (ex. dernière suppression de la page) : reculer
+    // vers la dernière page réelle plutôt qu'afficher un faux « aucun produit ».
+    if (data.items.length === 0 && data.total > 0 && state.page > data.pages) {
+      state.page = data.pages;
+      return loadTable();
+    }
+
     if (data.items.length === 0) {
       tableZone.innerHTML = emptyState(
         state.q || state.category_id || state.supplier_id || state.stock

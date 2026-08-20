@@ -63,6 +63,13 @@ export function toast(message, type = 'success') {
 }
 
 // ————— Modales —————
+const openModalClosers = new Set();
+
+// Ferme toute modale restée ouverte (appelé à chaque navigation).
+export function closeAllModals() {
+  for (const close of [...openModalClosers]) close();
+}
+
 // openModal({ title, body, submitLabel, danger, small, onSubmit })
 // onSubmit(form, close) — retourner false pour laisser la modale ouverte.
 export function openModal({ title, body, submitLabel = 'Enregistrer', danger = false, small = false, onSubmit }) {
@@ -85,9 +92,11 @@ export function openModal({ title, body, submitLabel = 'Enregistrer', danger = f
   const form = overlay.querySelector('form');
 
   const close = () => {
+    openModalClosers.delete(close);
     document.removeEventListener('keydown', onKey);
     overlay.remove();
   };
+  openModalClosers.add(close);
   const onKey = (e) => {
     if (e.key === 'Escape') close();
   };

@@ -4,11 +4,16 @@ import { transaction, nowIso } from '../db.js';
 
 const TYPES = ['IN', 'OUT', 'ADJUST'];
 
+export const MAX_QUANTITY = 99999999;
+
 // Applique un mouvement de stock de façon atomique. Utilisé par l'API et
 // par l'import CSV. À appeler DANS une transaction (ou en crée une).
 export function applyMovement(db, { productId, type, quantity, reason = '', note = '', createdAt = null }) {
   const product = db.prepare('SELECT id, name, quantity FROM products WHERE id = ?').get(productId);
   if (!product) throw new HttpError(404, 'Produit introuvable.');
+  if (quantity > MAX_QUANTITY) {
+    throw new HttpError(400, `La quantité ne peut pas dépasser ${MAX_QUANTITY}.`);
+  }
 
   let delta;
   if (type === 'IN') {
@@ -51,15 +56,20 @@ export function registerMovements(router, db) {
       where.push('m.product_id = ?');
       args.push(productId);
     }
-    const type = query.get('type');
-    if (type && TYPES.includes(type)) {
+    const typeRaw = (query.get('type') || '').trim();
+    const type = typeRaw.toUpperCase();
+    if (typeRaw !== '' && !TYPES.includes(type)) {
+      throw new HttpError(400, 'Type de mouvement invalide (IN, OUT ou ADJUST).');
+    }
+    if (type !== '') {
       where.push('m.type = ?');
       args.push(type);
     }
     const q = (query.get('q') || '').trim();
     if (q !== '') {
-      where.push('(p.name LIKE ? OR p.sku LIKE ? OR m.reason LIKE ? OR m.note LIKE ?)');
-      const like = `%${q}%`;
+      // Échappe les jokers LIKE pour que « % » et « _ » soient cherchés littéralement.
+      where.push("(p.name LIKE ? ESCAPE '\\' OR p.sku LIKE ? ESCAPE '\\' OR m.reason LIKE ? ESCAPE '\\' OR m.note LIKE ? ESCAPE '\\')");
+      const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
       args.push(like, like, like, like);
     }
     // Bornes de dates (YYYY-MM-DD) interprétées en jours UTC comme created_at.

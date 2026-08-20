@@ -76,8 +76,9 @@ export function registerProducts(router, db) {
 
     const q = (query.get('q') || '').trim();
     if (q !== '') {
-      where.push('(p.name LIKE ? OR p.sku LIKE ? OR p.description LIKE ? OR p.location LIKE ?)');
-      const like = `%${q}%`;
+      // Échappe les jokers LIKE pour que « % » et « _ » soient cherchés littéralement.
+      where.push("(p.name LIKE ? ESCAPE '\\' OR p.sku LIKE ? ESCAPE '\\' OR p.description LIKE ? ESCAPE '\\' OR p.location LIKE ? ESCAPE '\\')");
+      const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
       args.push(like, like, like, like);
     }
     const categoryId = Number(query.get('category_id'));
@@ -97,7 +98,10 @@ export function registerProducts(router, db) {
     else if (stock === 'ok') where.push("(p.quantity > 0 AND (p.min_quantity = 0 OR p.quantity > p.min_quantity))");
 
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-    const sortKey = SORTS[query.get('sort')] ? query.get('sort') : 'name';
+    // Object.hasOwn : sans lui, ?sort=constructor traverserait la chaîne de
+    // prototype et injecterait du code source de fonction dans le ORDER BY.
+    const sortParam = query.get('sort');
+    const sortKey = sortParam !== null && Object.hasOwn(SORTS, sortParam) ? sortParam : 'name';
     const dir = query.get('dir') === 'desc' ? 'DESC' : 'ASC';
     const { page, perPage, offset } = vPagination(query);
 

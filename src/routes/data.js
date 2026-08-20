@@ -1,4 +1,4 @@
-import { HttpError, sendJson, sendCsv, readBody } from '../http.js';
+import { HttpError, sendJson, sendCsv, readBody, assertContentType } from '../http.js';
 import { toCsv, parseCsv } from '../csv.js';
 import { transaction, nowIso } from '../db.js';
 import { applyMovement } from './movements.js';
@@ -41,10 +41,14 @@ function mapHeaders(headerRow) {
   return mapping;
 }
 
+// Même borne que l'API (vInt/vNum max) : une quantité > 2^53 stockée en base
+// rendrait toutes les lectures impossibles (RangeError de node:sqlite).
+const MAX_AMOUNT = 99999999;
+
 function parsePrice(value, label, line, def = 0) {
   if (value === undefined || value.trim() === '') return def;
   const num = Number(value.trim().replace(/\s/g, '').replace(',', '.').replace('€', ''));
-  if (!Number.isFinite(num) || num < 0) {
+  if (!Number.isFinite(num) || num < 0 || num > MAX_AMOUNT) {
     throw new Error(`ligne ${line} : ${label} invalide (« ${value} »)`);
   }
   return Math.round(num * 100) / 100;
@@ -53,11 +57,15 @@ function parsePrice(value, label, line, def = 0) {
 function parseQty(value, label, line, def = 0) {
   if (value === undefined || value.trim() === '') return def;
   const num = Number(value.trim());
-  if (!Number.isInteger(num) || num < 0) {
+  if (!Number.isInteger(num) || num < 0 || num > MAX_AMOUNT) {
     throw new Error(`ligne ${line} : ${label} invalide (« ${value} »)`);
   }
   return num;
 }
+
+// Décimales à la virgule pour qu'Excel fr-FR reconnaisse les nombres
+// (cohérent avec le modèle d'import, et ré-importable tel quel).
+const frMoney = (n) => Number(n).toFixed(2).replace('.', ',');
 
 export function registerData(router, db) {
   router.get('/api/export/products.csv', (req, res) => {
@@ -70,7 +78,12 @@ export function registerData(router, db) {
       LEFT JOIN categories c ON c.id = p.category_id
       LEFT JOIN suppliers s ON s.id = p.supplier_id
       ORDER BY p.name COLLATE NOCASE
-    `).all();
+    `).all().map((r) => ({
+      ...r,
+      purchase_price: frMoney(r.purchase_price),
+      sale_price: frMoney(r.sale_price),
+      stock_value: frMoney(r.stock_value),
+    }));
     const csv = toCsv(rows, [
       { key: 'sku', label: 'SKU' },
       { key: 'name', label: 'Nom' },
@@ -134,15 +147,25 @@ export function registerData(router, db) {
   // Import produits : SKU existant -> mise à jour (+ ajustement de stock),
   // SKU nouveau -> création. Catégories/fournisseurs créés à la volée par nom.
   router.post('/api/import/products', async (req, res) => {
+    // Refuser les Content-Type « simple request » (formulaires) bloque le CSRF.
+    assertContentType(req, ['text/csv', 'application/csv'],
+      'En-tête Content-Type text/csv requis.');
     const raw = (await readBody(req)).toString('utf8');
     if (raw.trim() === '') throw new HttpError(400, 'Le fichier CSV est vide.');
     const rows = parseCsv(raw);
     if (rows.length < 2) {
       throw new HttpError(400, 'Le fichier doit contenir une ligne d’en-têtes et au moins une ligne de données.');
     }
+    const headersNorm = rows[0].map(normalizeHeader);
+    if (headersNorm.includes('variation') || headersNorm.includes('stock apres')
+      || headersNorm.includes('date (utc)')) {
+      throw new HttpError(400,
+        'Ce fichier ressemble à un export de mouvements, pas à un fichier d’import de produits. '
+        + 'Utilisez un fichier au format du modèle (colonnes SKU, Nom, Quantité…).');
+    }
     const mapping = mapHeaders(rows[0]);
-    if (mapping.name === undefined) {
-      throw new HttpError(400, 'Colonne « Nom » introuvable dans les en-têtes du fichier.');
+    if (mapping.name === undefined && mapping.sku === undefined) {
+      throw new HttpError(400, 'Le fichier doit contenir au moins une colonne « Nom » ou « SKU ».');
     }
 
     const report = { created: 0, updated: 0, errors: [] };
@@ -157,18 +180,20 @@ export function registerData(router, db) {
 
     transaction(db, () => {
       for (let i = 1; i < rows.length; i++) {
-        const line = i + 1;
+        const line = rows[i].line ?? i + 1;
         const cell = (field) => (mapping[field] === undefined ? undefined : rows[i][mapping[field]]);
         db.exec('SAVEPOINT import_row');
         try {
-          const name = (cell('name') || '').trim();
-          if (name === '') throw new Error(`ligne ${line} : le nom est obligatoire`);
-          if (name.length > 200) throw new Error(`ligne ${line} : nom trop long (200 caractères maximum)`);
           const sku = (cell('sku') || '').trim();
           if (sku.length > 60) throw new Error(`ligne ${line} : SKU trop long (60 caractères maximum)`);
           const existing = sku === ''
             ? undefined
             : db.prepare('SELECT * FROM products WHERE sku = ? COLLATE NOCASE').get(sku);
+          // Nom vide sur un SKU connu : on conserve le nom existant (règle
+          // « cellule vide = valeur conservée ») ; obligatoire à la création.
+          const name = (cell('name') || '').trim() || (existing ? existing.name : '');
+          if (name === '') throw new Error(`ligne ${line} : le nom est obligatoire`);
+          if (name.length > 200) throw new Error(`ligne ${line} : nom trop long (200 caractères maximum)`);
 
           // À la mise à jour, une cellule vide conserve la valeur existante
           // (l'import ne peut pas effacer un champ, seulement le remplacer).

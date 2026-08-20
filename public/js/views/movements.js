@@ -165,16 +165,30 @@ export async function renderMovements(main, params) {
       reasonInput.placeholder = REASONS[type][0];
     }
 
+    // Reconstruit les deux listes déroulantes (formulaire + filtre historique)
+    // avec les stocks à jour, en préservant filtre et sélection.
+    function rebuildProductSelects() {
+      const filter = filterInput.value.trim().toLowerCase();
+      const filtered = filter === ''
+        ? products
+        : products.filter((p) =>
+          p.name.toLowerCase().includes(filter) || p.sku.toLowerCase().includes(filter));
+      const selected = productSelect.value;
+      productSelect.innerHTML = filtered.map((p) =>
+        `<option value="${p.id}">${esc(p.name)} (${esc(p.sku)}) — stock : ${fmtInt(p.quantity)}</option>`).join('');
+      if (filtered.some((p) => String(p.id) === selected)) productSelect.value = selected;
+      const historySelect = main.querySelector('#h-product');
+      const historySelected = historySelect.value;
+      historySelect.innerHTML = `<option value="">Tous les produits</option>${productOptions(historySelected)}`;
+      historySelect.value = historySelected;
+    }
+
     form.querySelectorAll('input[name="type"]').forEach((radio) => {
       radio.addEventListener('change', refreshTypeUi);
     });
     productSelect.addEventListener('change', refreshTypeUi);
     filterInput.addEventListener('input', () => {
-      const filter = filterInput.value.trim().toLowerCase();
-      const filtered = products.filter((p) =>
-        p.name.toLowerCase().includes(filter) || p.sku.toLowerCase().includes(filter));
-      productSelect.innerHTML = filtered.map((p) =>
-        `<option value="${p.id}">${esc(p.name)} (${esc(p.sku)}) — stock : ${fmtInt(p.quantity)}</option>`).join('');
+      rebuildProductSelects();
       refreshTypeUi();
     });
     refreshTypeUi();
@@ -202,10 +216,11 @@ export async function renderMovements(main, params) {
         toast('Mouvement enregistré.');
         form.querySelector('#mv-note').value = '';
         reasonInput.value = '';
-        // Met à jour le stock affiché dans les listes.
+        // Met à jour le stock affiché dans les listes déroulantes.
         const updated = await api(`/api/products/${productSelect.value}`);
         const local = products.find((p) => p.id === updated.id);
         if (local) local.quantity = updated.quantity;
+        rebuildProductSelects();
         refreshTypeUi();
         notifyDataChanged();
         state.page = 1;
@@ -236,6 +251,11 @@ export async function renderMovements(main, params) {
     } catch (err) {
       historyZone.innerHTML = emptyState(err.message, '⚠️');
       return;
+    }
+
+    if (data.items.length === 0 && data.total > 0 && state.page > data.pages) {
+      state.page = data.pages;
+      return loadHistory();
     }
 
     if (data.items.length === 0) {

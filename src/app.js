@@ -98,7 +98,7 @@ export function createApp({ dbPath = 'data/stock.db' } = {}) {
     }
 
     if (req.method !== 'GET' && req.method !== 'HEAD') {
-      res.writeHead(405).end('Méthode non autorisée');
+      res.writeHead(405, { Allow: 'GET, HEAD' }).end('Méthode non autorisée');
       return;
     }
     serveStatic(req, res, url.pathname);
